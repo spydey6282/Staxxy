@@ -84,3 +84,15 @@ export interface ProviderStatus {
 export type Settings = Record<string, string>
 
 export type AgentState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'sleeping'
+
+/** A tool call waiting for Spydeyy's approval (WS `tool_confirm`). */
+export interface PendingConfirm {
+  id: string
+  conversation_id: number
+  name: string
+  arguments: Record<string, unknown>
+  summary: string
+  timeout_s: number
+  /** Date.now() when received — drives the countdown. */
+  received_at: number
+}

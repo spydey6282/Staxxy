@@ -4,8 +4,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Toaster, toast } from 'sonner'
 import { Sidebar } from './components/layout/Sidebar'
 import { Topbar } from './components/layout/Topbar'
+import { ConfirmGateModal } from './components/ConfirmGateModal'
 import { staxxyWS } from './lib/ws'
 import { useAgentStore } from './stores/agent'
+import { usePcStore } from './stores/pc'
+import type { PendingConfirm } from './lib/types'
 import { DashboardPage } from './pages/DashboardPage'
 import { ChatPage } from './pages/ChatPage'
 import { VoicePage } from './pages/VoicePage'
@@ -13,6 +16,7 @@ import { NotesPage } from './pages/NotesPage'
 import { TasksPage } from './pages/TasksPage'
 import { MemoryPage } from './pages/MemoryPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { PcControlPage } from './pages/PcControlPage'
 import { ComingSoonPage } from './pages/ComingSoonPage'
 
 const queryClient = new QueryClient({
@@ -42,12 +46,26 @@ function GlobalWiring() {
       queryClient.invalidateQueries({ queryKey: ['notes'] })
       queryClient.invalidateQueries({ queryKey: ['memories'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['pc-activity'] })
       toast(`Staxxy used ${d.name.replaceAll('_', ' ')}`)
+    })
+    const offConfirm = staxxyWS.on(
+      'tool_confirm',
+      (d: Omit<PendingConfirm, 'received_at'>) => {
+        usePcStore.getState().add({ ...d, received_at: Date.now() })
+        toast('Staxxy is asking permission', { description: d.summary, duration: 8000 })
+      },
+    )
+    const offResolved = staxxyWS.on('tool_confirm_resolved', (d: { id: string }) => {
+      usePcStore.getState().remove(d.id)
+      queryClient.invalidateQueries({ queryKey: ['pc-activity'] })
     })
     return () => {
       offState()
       offMem()
       offTool()
+      offConfirm()
+      offResolved()
     }
   }, [setState])
 
@@ -88,6 +106,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <HashRouter>
         <GlobalWiring />
+        <ConfirmGateModal />
         <div className="flex h-full">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
@@ -100,6 +119,7 @@ export default function App() {
                 <Route path="/notes" element={<NotesPage />} />
                 <Route path="/tasks" element={<TasksPage />} />
                 <Route path="/memory" element={<MemoryPage />} />
+                <Route path="/pc-control" element={<PcControlPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="*" element={<ComingSoonPage />} />
               </Routes>

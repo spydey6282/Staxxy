@@ -24,7 +24,7 @@ const NAV = [
   { to: '/tasks', label: 'Tasks', icon: CheckSquare },
   { to: '/memory', label: 'Memory', icon: Brain },
   { to: '/files', label: 'Files', icon: FolderOpen, soon: true },
-  { to: '/pc-control', label: 'PC Control', icon: MonitorCog, soon: true },
+  { to: '/pc-control', label: 'PC Control', icon: MonitorCog },
   { to: '/music', label: 'Music', icon: Music, soon: true },
   { to: '/analytics', label: 'Analytics', icon: BarChart3, soon: true },
   { to: '/plugins', label: 'Plugins', icon: Puzzle, soon: true },
