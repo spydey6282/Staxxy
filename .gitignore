@@ -1,0 +1,35 @@
+# Staxxy
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+build/
+.vite/
+*.local
+.env
+.env.*
+!.env.example
+!.env.sample
+*.db
+*.db-wal
+*.db-shm
+data/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
+desktop/src-tauri/.cargo/
+.claude/
+.DS_Store
+Thumbs.db
+
+# Local databases, credentials and logs
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.log
+*.pem
+*.key
+*.pfx
+*.p12

@@ -1,0 +1,38 @@
+"""Staxxy backend configuration."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+# Backend root: staxxy/backend/
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+PROJECT_DIR = BACKEND_DIR.parent
+
+# Data lives outside OneDrive-synced source when possible, but keep it simple:
+# staxxy/backend/data/ (gitignored).
+DATA_DIR = Path(os.environ.get("STAXXY_DATA_DIR", BACKEND_DIR / "data"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DB_PATH = DATA_DIR / "staxxy.db"
+TTS_CACHE_DIR = DATA_DIR / "tts-cache"
+TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+HOST = "127.0.0.1"
+PORT = 8756
+
+OLLAMA_URL = os.environ.get("STAXXY_OLLAMA_URL", "http://127.0.0.1:11434")
+
+# Defaults — all overridable from the Settings page (stored in DB).
+DEFAULTS: dict[str, str] = {
+    "user_name": "Spydeyy",
+    "provider": "ollama",
+    "chat_model": "llama3.1:8b",
+    "embed_model": "nomic-embed-text",
+    "tts_voice": "en-US-AriaNeural",
+    "tts_rate": "+8%",
+    "auto_speak": "true",
+    "break_reminders": "false",
+    "break_interval_min": "50",
+}
+
+KEYRING_SERVICE = "staxxy"

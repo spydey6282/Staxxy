@@ -1,0 +1,90 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/typography';
+
+@theme {
+  --font-sans: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Staxxy palette — void black + purple neon */
+  --color-void-950: #06060a;
+  --color-void-900: #0a0a0f;
+  --color-void-800: #101018;
+  --color-void-700: #181824;
+  --color-void-600: #232334;
+
+  --color-neon-300: #d8b4fe;
+  --color-neon-400: #c084fc;
+  --color-neon-500: #a855f7;
+  --color-neon-600: #9333ea;
+  --color-neon-700: #7c3aed;
+
+  --color-ink-100: #f2f0fa;
+  --color-ink-300: #b9b4cf;
+  --color-ink-500: #776f96;
+
+  --animate-pulse-slow: pulse 3.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: radial-gradient(1200px 700px at 75% -10%, rgba(124, 58, 237, 0.14), transparent 60%),
+    radial-gradient(900px 600px at -10% 110%, rgba(168, 85, 247, 0.09), transparent 55%),
+    var(--color-void-950);
+  color: var(--color-ink-100);
+  font-family: var(--font-sans);
+  overflow: hidden;
+}
+
+/* ---- Glassmorphism utilities ---- */
+@utility glass {
+  background: rgba(24, 24, 36, 0.55);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(168, 85, 247, 0.14);
+  border-radius: 1rem;
+}
+
+@utility glass-strong {
+  background: rgba(16, 16, 24, 0.78);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(168, 85, 247, 0.22);
+  border-radius: 1rem;
+}
+
+@utility neon-glow {
+  box-shadow:
+    0 0 18px rgba(168, 85, 247, 0.35),
+    0 0 42px rgba(124, 58, 237, 0.18);
+}
+
+@utility neon-text {
+  color: var(--color-neon-400);
+  text-shadow: 0 0 14px rgba(192, 132, 252, 0.55);
+}
+
+/* ---- Scrollbars ---- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(168, 85, 247, 0.35) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(168, 85, 247, 0.3);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::selection {
+  background: rgba(168, 85, 247, 0.4);
+}

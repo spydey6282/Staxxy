@@ -1,0 +1,76 @@
+/** TTS playback with a Web Audio analyser feeding the hexagon. */
+import { useAgentStore } from '../../stores/agent'
+
+let ctx: AudioContext | null = null
+let currentSource: AudioBufferSourceNode | null = null
+let rafId = 0
+
+function ensureCtx(): AudioContext {
+  if (!ctx) ctx = new AudioContext()
+  if (ctx.state === 'suspended') void ctx.resume()
+  return ctx
+}
+
+export function stopSpeaking() {
+  if (currentSource) {
+    try {
+      currentSource.stop()
+    } catch {
+      /* already stopped */
+    }
+    currentSource = null
+  }
+  cancelAnimationFrame(rafId)
+  const { setState, setAmplitude } = useAgentStore.getState()
+  setAmplitude(0)
+  if (useAgentStore.getState().state === 'speaking') setState('idle')
+}
+
+/** Fetch TTS audio for `text` and play it; hexagon pulses with the voice. */
+export async function speak(text: string): Promise<void> {
+  const trimmed = text.trim()
+  if (!trimmed) return
+  stopSpeaking()
+
+  const res = await fetch('/api/voice/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text: trimmed }),
+  })
+  if (!res.ok) throw new Error(`TTS failed (${res.status})`)
+  const buf = await res.arrayBuffer()
+
+  const audioCtx = ensureCtx()
+  const audioBuffer = await audioCtx.decodeAudioData(buf)
+
+  const source = audioCtx.createBufferSource()
+  source.buffer = audioBuffer
+  const analyser = audioCtx.createAnalyser()
+  analyser.fftSize = 256
+  source.connect(analyser)
+  analyser.connect(audioCtx.destination)
+
+  const { setState, setAmplitude } = useAgentStore.getState()
+  setState('speaking')
+  currentSource = source
+
+  const data = new Uint8Array(analyser.frequencyBinCount)
+  const tick = () => {
+    analyser.getByteFrequencyData(data)
+    let sum = 0
+    for (let i = 0; i < data.length; i++) sum += data[i]
+    setAmplitude(Math.min(1, (sum / data.length / 255) * 2.2))
+    rafId = requestAnimationFrame(tick)
+  }
+  tick()
+
+  await new Promise<void>((resolve) => {
+    source.onended = () => resolve()
+    source.start()
+  })
+
+  cancelAnimationFrame(rafId)
+  setAmplitude(0)
+  if (useAgentStore.getState().state === 'speaking') setState('idle')
+  currentSource = null
+}
