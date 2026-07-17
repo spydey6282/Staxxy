@@ -1,16 +1,18 @@
 """Staxxy backend — FastAPI app entry."""
 from __future__ import annotations
 
+import asyncio
 import json
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from .ai.tools import builtin  # noqa: F401 — registers built-in tools
+from .core import confirmations
 from .core.activity import recent_activity
 from .core.db import init_db
 from .core.events import hub
-from .modules import chat, dashboard, memory_api, notes, settings, tasks, voice
+from .modules import chat, dashboard, memory_api, notes, pc, settings, tasks, voice
 
 
 @asynccontextmanager
@@ -28,6 +30,7 @@ app.include_router(voice.router)
 app.include_router(memory_api.router)
 app.include_router(settings.router)
 app.include_router(dashboard.router)
+app.include_router(pc.router)
 
 
 @app.get("/api/health")
@@ -36,13 +39,16 @@ async def health() -> dict:
 
 
 @app.get("/api/activity")
-def activity(limit: int = 30) -> list[dict]:
-    return recent_activity(limit)
+def activity(limit: int = 30, kind: str | None = None) -> list[dict]:
+    return recent_activity(limit, kind)
 
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket) -> None:
     await hub.connect(ws)
+    # Chat turns run as tasks so this loop keeps reading frames (tool
+    # confirmations arrive mid-turn). Keep refs so tasks aren't GC'd.
+    turns: set[asyncio.Task] = set()
     try:
         while True:
             raw = await ws.receive_text()
@@ -54,7 +60,11 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 conversation_id = int(msg.get("conversation_id", 0))
                 text = str(msg.get("text", "")).strip()
                 if conversation_id and text:
-                    await chat.handle_chat_message(conversation_id, text)
+                    task = asyncio.create_task(chat.run_chat_turn(conversation_id, text))
+                    turns.add(task)
+                    task.add_done_callback(turns.discard)
+            elif msg.get("type") == "tool_decision":
+                confirmations.resolve(str(msg.get("id", "")), bool(msg.get("approved")))
             elif msg.get("type") == "agent_state":
                 # Frontend-driven states (listening/speaking) mirrored to all clients.
                 await hub.broadcast("agent_state", {"state": msg.get("state", "idle")})
@@ -62,3 +72,4 @@ async def websocket_endpoint(ws: WebSocket) -> None:
         pass
     finally:
         hub.disconnect(ws)
+        # Let in-flight turns finish; their broadcasts still reach other clients.

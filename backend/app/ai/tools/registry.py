@@ -19,6 +19,7 @@ class Tool:
     description: str
     parameters: dict[str, Any]
     executor: Executor
+    confirm: str = "no"  # "no" | "risky" | "always" — gate before execution
 
     def to_schema(self) -> dict[str, Any]:
         """Ollama/OpenAI function-calling schema."""
@@ -37,13 +38,16 @@ class ToolRegistry:
         self._tools: dict[str, Tool] = {}
 
     def register(
-        self, name: str, description: str, parameters: dict[str, Any]
+        self, name: str, description: str, parameters: dict[str, Any], confirm: str = "no"
     ) -> Callable[[Executor], Executor]:
         def decorator(fn: Executor) -> Executor:
-            self._tools[name] = Tool(name, description, parameters, fn)
+            self._tools[name] = Tool(name, description, parameters, fn, confirm)
             return fn
 
         return decorator
+
+    def get(self, name: str) -> Tool | None:
+        return self._tools.get(name)
 
     def schemas(self) -> list[dict[str, Any]]:
         return [t.to_schema() for t in self._tools.values()]

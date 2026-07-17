@@ -33,6 +33,7 @@ DEFAULTS: dict[str, str] = {
     "auto_speak": "true",
     "break_reminders": "false",
     "break_interval_min": "50",
+    "pc_confirm_risky": "true",
 }
 
 KEYRING_SERVICE = "staxxy"

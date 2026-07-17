@@ -17,11 +17,13 @@ def log_activity(kind: str, summary: str, detail: dict[str, Any] | None = None) 
         )
 
 
-def recent_activity(limit: int = 30) -> list[dict[str, Any]]:
+def recent_activity(limit: int = 30, kind: str | None = None) -> list[dict[str, Any]]:
+    query = "SELECT id, kind, summary, detail, created_at FROM activity"
+    params: tuple = ()
+    if kind:
+        query += " WHERE kind = ?"
+        params = (kind,)
+    query += " ORDER BY id DESC LIMIT ?"
     with get_db() as db:
-        rows = db.execute(
-            "SELECT id, kind, summary, detail, created_at FROM activity "
-            "ORDER BY id DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
+        rows = db.execute(query, (*params, limit)).fetchall()
     return [dict(r) for r in rows]

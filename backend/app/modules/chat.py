@@ -12,6 +12,8 @@ from ..ai.personality import build_system_prompt
 from ..ai.providers.base import ProviderError
 from ..ai.router import active_model, active_provider
 from ..ai.tools.registry import registry
+from ..core import confirmations
+from ..core.activity import log_activity
 from ..core.db import dumps, get_db, rows_to_dicts
 from ..core.events import hub
 from ..core.settings_store import get_setting
@@ -121,6 +123,54 @@ async def _maybe_title(conversation_id: int, user_text: str) -> None:
     await hub.broadcast("conversation_updated", {"id": conversation_id, "title": title})
 
 
+async def _gate_tool_call(conversation_id: int, call: Any) -> tuple[bool, str]:
+    """Confirmation gate. Returns (approved, denial_result_if_not_approved)."""
+    tool = registry.get(call.name)
+    tier = tool.confirm if tool else "no"
+    needs_confirm = tier == "always" or (
+        tier == "risky" and get_setting("pc_confirm_risky") == "true"
+    )
+    if not needs_confirm:
+        return True, ""
+
+    from .pc import describe_action  # local import — pc imports registry at module level
+
+    summary = describe_action(call.name, call.arguments)
+    approved, reason = await confirmations.request_confirmation(
+        call.name, call.arguments, summary, conversation_id
+    )
+    if approved:
+        return True, ""
+    if reason == "timeout":
+        log_activity("pc", f"Timed out (no decision): {summary}")
+        return False, json.dumps(
+            {
+                "ok": False,
+                "timed_out": True,
+                "message": "No decision within 2 minutes; treated as declined. "
+                "Do not retry unless Spydeyy asks again.",
+            }
+        )
+    log_activity("pc", f"Declined: {summary}")
+    return False, json.dumps(
+        {
+            "ok": False,
+            "denied_by_user": True,
+            "message": "Spydeyy declined this action. Do not retry; acknowledge and move on.",
+        }
+    )
+
+
+_conv_locks: dict[int, asyncio.Lock] = {}
+
+
+async def run_chat_turn(conversation_id: int, user_text: str) -> None:
+    """Task-spawned entry: serializes turns per conversation."""
+    lock = _conv_locks.setdefault(conversation_id, asyncio.Lock())
+    async with lock:
+        await handle_chat_message(conversation_id, user_text)
+
+
 async def handle_chat_message(conversation_id: int, user_text: str) -> None:
     """Full chat turn: prompt build -> stream -> tool loop -> save -> extract."""
     _save_message(conversation_id, "user", user_text)
@@ -167,11 +217,13 @@ async def handle_chat_message(conversation_id: int, user_text: str) -> None:
             }
             messages.append(assistant_turn)
             for call in pending_tools:
-                await hub.broadcast(
-                    "tool_call",
-                    {"conversation_id": conversation_id, "name": call.name},
-                )
-                result = await registry.execute(call.name, call.arguments)
+                approved, result = await _gate_tool_call(conversation_id, call)
+                if approved:
+                    await hub.broadcast(
+                        "tool_call",
+                        {"conversation_id": conversation_id, "name": call.name},
+                    )
+                    result = await registry.execute(call.name, call.arguments)
                 tool_meta.append(
                     {"name": call.name, "arguments": call.arguments, "result": result}
                 )

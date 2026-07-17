@@ -20,6 +20,7 @@ ALLOWED_KEYS = {
     "auto_speak",
     "break_reminders",
     "break_interval_min",
+    "pc_confirm_risky",
 }
 
 
