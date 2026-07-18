@@ -11,6 +11,9 @@ class ToolCall:
     name: str
     arguments: dict[str, Any]
     id: str = ""
+    # Provider-specific baggage that must round-trip with the call
+    # (e.g. Gemini's thoughtSignature). Opaque to chat.py.
+    meta: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

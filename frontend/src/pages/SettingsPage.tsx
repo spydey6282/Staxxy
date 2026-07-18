@@ -83,15 +83,29 @@ export function SettingsPage() {
   }
 
   const switchProvider = async (name: string) => {
-    // Each brain gets a sensible default model; memory lives in SQLite and
-    // survives every switch.
+    // Remember the model you were on, restore the one you last used with the
+    // new brain. Memory lives in SQLite and survives every switch + restart.
     const patch: Settings = { provider: name }
-    if (DEFAULT_MODELS[name]) patch.chat_model = DEFAULT_MODELS[name]
+    const current = local.provider
+    if (current && local.chat_model) patch[`model_${current}`] = local.chat_model
+    const remembered = local[`model_${name}`]
+    patch.chat_model =
+      remembered && remembered.trim() ? remembered : (DEFAULT_MODELS[name] ?? '')
     if (name === 'ollama' && providers?.ollama.models?.length) {
-      patch.chat_model = providers.ollama.models.includes('llama3.1:8b')
-        ? 'llama3.1:8b'
-        : providers.ollama.models[0]
+      // Only fall back if the remembered model isn't installed anymore.
+      if (!providers.ollama.models.includes(patch.chat_model)) {
+        patch.chat_model = providers.ollama.models.includes('llama3.1:8b')
+          ? 'llama3.1:8b'
+          : providers.ollama.models[0]
+      }
     }
+    await save(patch)
+  }
+
+  const saveModel = async (model: string) => {
+    // Persist both the active model and the per-provider memory of it.
+    const patch: Settings = { chat_model: model }
+    if (provider) patch[`model_${provider}`] = model
     await save(patch)
   }
 
@@ -155,7 +169,7 @@ export function SettingsPage() {
               <span className="w-24 text-xs text-ink-500">Model</span>
               <select
                 value={field('chat_model')}
-                onChange={(e) => void save({ chat_model: e.target.value })}
+                onChange={(e) => void saveModel(e.target.value)}
                 className="flex-1 rounded-lg bg-void-800/80 px-3 py-2 text-sm outline-none"
               >
                 {(providers?.ollama.models ?? [field('chat_model')]).map((m) => (
@@ -185,7 +199,7 @@ export function SettingsPage() {
               <input
                 value={field('chat_model')}
                 onChange={(e) => setLocal({ ...local, chat_model: e.target.value })}
-                onBlur={(e) => void save({ chat_model: e.target.value })}
+                onBlur={(e) => void saveModel(e.target.value)}
                 placeholder={DEFAULT_MODELS[provider]}
                 className="flex-1 rounded-lg bg-void-800/80 px-3 py-2 text-sm outline-none"
               />

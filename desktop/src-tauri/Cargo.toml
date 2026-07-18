@@ -1,6 +1,6 @@
 [package]
 name = "staxxy"
-version = "0.2.0"
+version = "0.2.1"
 description = "Staxxy — AI companion for the desktop"
 authors = ["Spydeyy"]
 edition = "2021"

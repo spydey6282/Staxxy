@@ -13,7 +13,9 @@ from .registry import registry
 
 @registry.register(
     "create_task",
-    "Create a to-do task for Spydeyy. Use when they mention something they need to do.",
+    "Create a to-do task. ONLY use when Spydeyy explicitly asks — e.g. 'create a task', "
+    "'remind me to', 'add to my tasks', 'schedule', 'set a reminder'. NEVER create tasks "
+    "from normal conversation, questions, or things Spydeyy merely mentions.",
     {
         "type": "object",
         "properties": {

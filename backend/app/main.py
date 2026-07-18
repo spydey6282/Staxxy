@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
     ears.stop()
 
 
-app = FastAPI(title="Staxxy", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Staxxy", version="0.2.1", lifespan=lifespan)
 
 # The Tauri webview serves the UI from its own origin (tauri.localhost) and
 # calls this API cross-origin; the Vite dev server proxies instead.
@@ -53,7 +53,7 @@ app.include_router(pc.router)
 
 @app.get("/api/health")
 async def health() -> dict:
-    return {"ok": True, "name": "Staxxy", "version": "0.2.0"}
+    return {"ok": True, "name": "Staxxy", "version": "0.2.1"}
 
 
 @app.get("/api/activity")

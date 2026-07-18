@@ -49,6 +49,10 @@ DEFAULTS: dict[str, str] = {
     # output is handled by the frontend (browser sinkId), stored for the UI.
     "input_device": "",
     "output_device": "",
+    # Last model used per provider — switching brains restores your choice.
+    "model_ollama": "llama3.1:8b",
+    "model_gemini": "gemini-2.5-flash",
+    "model_anthropic": "claude-opus-4-8",
 }
 
 KEYRING_SERVICE = "staxxy"

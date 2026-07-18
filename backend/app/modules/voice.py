@@ -120,10 +120,10 @@ class SpeakState(BaseModel):
 
 @router.post("/speaking")
 def set_speaking(state: SpeakState) -> dict:
-    """Frontend tells us when Staxxy's voice is playing so the wake-word
-    listener doesn't trigger on her own speech."""
+    """Frontend tells us when Staxxy's voice is playing. Her ears ignore the
+    wake word during playback but keep listening for 'stop staxxy'."""
     if state.speaking:
-        ears.suspend()
+        ears.speaking_started()
     else:
-        ears.resume()
+        ears.speaking_finished()
     return {"ok": True}

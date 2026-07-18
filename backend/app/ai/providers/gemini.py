@@ -24,10 +24,34 @@ _SCHEMA_KEYS = {"type", "description", "properties", "required", "items", "enum"
 
 def _clean_schema(schema: Any) -> Any:
     if isinstance(schema, dict):
-        return {k: _clean_schema(v) for k, v in schema.items() if k in _SCHEMA_KEYS}
+        out: dict[str, Any] = {}
+        for k, v in schema.items():
+            if k not in _SCHEMA_KEYS:
+                continue
+            if k == "properties" and isinstance(v, dict):
+                # Keys here are the USER'S property names, not schema keywords —
+                # keep them all, clean only their sub-schemas.
+                out[k] = {name: _clean_schema(sub) for name, sub in v.items()}
+            else:
+                out[k] = _clean_schema(v)
+        return out
     if isinstance(schema, list):
         return [_clean_schema(v) for v in schema]
     return schema
+
+
+def _validate_declaration(params: dict[str, Any]) -> dict[str, Any] | None:
+    """Final guard before the API: every `required` entry must exist in
+    `properties`, and an empty object schema is omitted entirely (Gemini
+    rejects both). Returns None when the tool takes no parameters."""
+    props = params.get("properties")
+    if not isinstance(props, dict) or not props:
+        return None
+    required = [r for r in params.get("required", []) if r in props]
+    cleaned = {k: v for k, v in params.items() if k != "required"}
+    if required:
+        cleaned["required"] = required
+    return cleaned
 
 
 def _to_gemini_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -35,15 +59,16 @@ def _to_gemini_tools(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
     decls = []
     for t in tools:
         fn = t.get("function", t)
-        decls.append(
-            {
-                "name": fn["name"],
-                "description": fn.get("description", ""),
-                "parameters": _clean_schema(
-                    fn.get("parameters", {"type": "object", "properties": {}})
-                ),
-            }
+        decl: dict[str, Any] = {
+            "name": fn["name"],
+            "description": fn.get("description", ""),
+        }
+        params = _validate_declaration(
+            _clean_schema(fn.get("parameters", {"type": "object", "properties": {}}))
         )
+        if params is not None:
+            decl["parameters"] = params
+        decls.append(decl)
     return [{"functionDeclarations": decls}]
 
 
@@ -90,7 +115,15 @@ def _to_gemini_contents(
                         args = json.loads(args)
                     except json.JSONDecodeError:
                         args = {}
-                parts.append({"functionCall": {"name": fn.get("name", ""), "args": args}})
+                part: dict[str, Any] = {
+                    "functionCall": {"name": fn.get("name", ""), "args": args}
+                }
+                # Gemini 2.5+ requires the thoughtSignature captured with the
+                # call to be echoed back, or the follow-up request 400s.
+                sig = (tc.get("meta") or {}).get("thought_signature")
+                if sig:
+                    part["thoughtSignature"] = sig
+                parts.append(part)
             _append("model", parts)
         else:
             text = msg.get("content", "")
@@ -192,6 +225,9 @@ class GeminiProvider(Provider):
                                     yield ChatChunk(text=text)
                                 if fc := part.get("functionCall"):
                                     name = fc.get("name", "")
+                                    meta = {}
+                                    if sig := part.get("thoughtSignature"):
+                                        meta["thought_signature"] = sig
                                     calls.append(
                                         ToolCall(
                                             name=name,
@@ -199,6 +235,7 @@ class GeminiProvider(Provider):
                                             # Gemini has no call ids; encode the name so
                                             # tool results can be matched back.
                                             id=f"{name}::{len(calls)}",
+                                            meta=meta,
                                         )
                                     )
         except ProviderError:

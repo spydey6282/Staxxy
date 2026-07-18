@@ -39,12 +39,15 @@ def _rms(pcm16: bytes) -> float:
 SAMPLE_RATE = 16000
 BLOCK_SIZE = 4000  # 0.25s blocks
 WAKE_PHRASES = ("hey staxxy", "hey stacy", "hey staxi", "wake up staxxy", "staxxy wake up")
+# Heard while Staxxy is speaking → cut her off immediately. All contain her
+# name so her own voice through the speakers can't accidentally match.
+STOP_PHRASES = ("stop staxxy", "staxxy stop", "stop stacy", "stacy stop", "staxxy shut up")
 # VAD tuning
 SILENCE_RMS = 300
-MAX_UTTERANCE_S = 12.0
-SILENCE_END_S = 1.2
+MAX_UTTERANCE_S = 300.0  # hard safety cap — speech really ends on silence
+SILENCE_END_S = 2.0  # natural-pause tolerance; only reply once you're done
 PRE_ROLL_BLOCKS = 2
-FOLLOWUP_WAIT_S = 6.0  # how long to wait for speech after the greeting
+FOLLOWUP_WAIT_S = 20.0  # after "What do you need?" — then back to idle
 
 _VOSK_MODEL_DIR = MODELS_DIR / "vosk-model-small-en-us-0.15"
 
@@ -98,6 +101,7 @@ class Ears:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self._suspended = threading.Event()  # while speaking/recording elsewhere
+        self._speaking = threading.Event()  # TTS is playing → watch for "stop staxxy"
         self._whisper = None
         self._whisper_lock = threading.Lock()
         self.available = False
@@ -129,6 +133,15 @@ class Ears:
         self._suspended.set()
 
     def resume(self) -> None:
+        self._suspended.clear()
+
+    def speaking_started(self) -> None:
+        """TTS began: ignore the wake word but listen for 'stop staxxy'."""
+        self._speaking.set()
+        self._suspended.set()
+
+    def speaking_finished(self) -> None:
+        self._speaking.clear()
         self._suspended.clear()
 
     # ---------- whisper ----------
@@ -335,7 +348,7 @@ class Ears:
             log.warning(self.why_unavailable)
             return
 
-        grammar = json.dumps([*WAKE_PHRASES, "[unk]"])
+        grammar = json.dumps([*WAKE_PHRASES, *STOP_PHRASES, "[unk]"])
         rec = vosk.KaldiRecognizer(model, SAMPLE_RATE, grammar)
 
         last_error = ""
@@ -384,7 +397,11 @@ class Ears:
                 except Exception:
                     time.sleep(0.5)
                     continue
-                if self._suspended.is_set() or get_setting("wake_word") != "true":
+                speaking = self._speaking.is_set()
+                if (self._suspended.is_set() and not speaking) or get_setting(
+                    "wake_word"
+                ) != "true":
+                    # Suspended for recording elsewhere (or disabled): drop audio.
                     rec.Reset()
                     ring.clear()
                     continue
@@ -399,6 +416,14 @@ class Ears:
                 else:
                     heard = json.loads(rec.PartialResult()).get("partial", "")
                 if not heard:
+                    continue
+                if speaking:
+                    # Staxxy is talking — only "stop staxxy" matters here.
+                    if any(p in heard for p in STOP_PHRASES):
+                        rec.Reset()
+                        ring.clear()
+                        log.info("Stop command heard: %r", heard)
+                        self._emit("stop_speaking", {})
                     continue
                 if any(p in heard for p in WAKE_PHRASES):
                     rec.Reset()

@@ -211,7 +211,11 @@ async def handle_chat_message(conversation_id: int, user_text: str) -> None:
                 "role": "assistant",
                 "content": "",
                 "tool_calls": [
-                    {"function": {"name": t.name, "arguments": t.arguments}, "id": t.id}
+                    {
+                        "function": {"name": t.name, "arguments": t.arguments},
+                        "id": t.id,
+                        "meta": t.meta,
+                    }
                     for t in pending_tools
                 ],
             }

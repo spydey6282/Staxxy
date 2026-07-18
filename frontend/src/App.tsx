@@ -72,6 +72,11 @@ function GlobalWiring() {
         )
       },
     )
+    // "Stop, Staxxy" heard while she talks → cut the voice instantly.
+    const offStop = staxxyWS.on('stop_speaking', () => {
+      void import('./lib/audio/tts').then(({ stopSpeaking }) => stopSpeaking())
+      toast('Okay, stopping.')
+    })
     const offMem = staxxyWS.on('memories_saved', (mems: { content: string }[]) => {
       queryClient.invalidateQueries({ queryKey: ['memories'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
@@ -104,6 +109,7 @@ function GlobalWiring() {
       offGreeting()
       offWakeChat()
       offDone()
+      offStop()
       offMem()
       offTool()
       offConfirm()

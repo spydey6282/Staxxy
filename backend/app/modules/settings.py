@@ -24,6 +24,9 @@ ALLOWED_KEYS = {
     "wake_word",
     "input_device",
     "output_device",
+    "model_ollama",
+    "model_gemini",
+    "model_anthropic",
 }
 
 
