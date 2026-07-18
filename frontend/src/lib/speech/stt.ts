@@ -1,5 +1,6 @@
 /** Speech-to-text via the backend's local Whisper (works in browser AND the
  * native window — no Web Speech API dependency). Push-to-talk. */
+import { API_BASE } from '../env'
 
 export interface SttSession {
   stop: () => void
@@ -26,7 +27,7 @@ export function startStt(
 
   void (async () => {
     try {
-      const res = await fetch('/api/voice/listen', { method: 'POST' })
+      const res = await fetch(`${API_BASE}/api/voice/listen`, { method: 'POST' })
       const data = (await res.json()) as { ok: boolean; text?: string; error?: string }
       if (cancelled) return
       if (!data.ok) {

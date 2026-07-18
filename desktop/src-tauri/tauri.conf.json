@@ -10,6 +10,7 @@
     "frontendDist": "../../frontend/dist"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Staxxy",
@@ -30,11 +31,18 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["msi", "nsis"],
+    "targets": ["nsis"],
     "icon": [
       "icons/icon.ico"
     ],
-    "resources": [],
-    "externalBin": []
+    "resources": {
+      "../../../../../../AppData/Local/staxxy/pyi-dist/staxxy-backend": "staxxy-backend"
+    },
+    "externalBin": [],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
   }
 }

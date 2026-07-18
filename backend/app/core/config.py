@@ -2,15 +2,20 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 # Backend root: staxxy/backend/
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 PROJECT_DIR = BACKEND_DIR.parent
 
-# Data lives outside OneDrive-synced source when possible, but keep it simple:
-# staxxy/backend/data/ (gitignored).
-DATA_DIR = Path(os.environ.get("STAXXY_DATA_DIR", BACKEND_DIR / "data"))
+_FROZEN = bool(getattr(sys, "frozen", False))  # running as a PyInstaller exe
+_LOCALAPPDATA = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
+
+# Data: dev keeps it next to the source (gitignored); the packaged exe uses
+# %LOCALAPPDATA%/staxxy/data — its own extraction dir is temp and wiped.
+_DEFAULT_DATA = _LOCALAPPDATA / "staxxy/data" if _FROZEN else BACKEND_DIR / "data"
+DATA_DIR = Path(os.environ.get("STAXXY_DATA_DIR", _DEFAULT_DATA))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = DATA_DIR / "staxxy.db"
@@ -19,9 +24,7 @@ TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 # Speech models (vosk wake word, whisper STT) — outside OneDrive, shared
 # between dev and the packaged exe.
-MODELS_DIR = Path(
-    os.environ.get("STAXXY_MODELS_DIR", Path(os.environ.get("LOCALAPPDATA", DATA_DIR)) / "staxxy/models")
-)
+MODELS_DIR = Path(os.environ.get("STAXXY_MODELS_DIR", _LOCALAPPDATA / "staxxy/models"))
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 
 HOST = "127.0.0.1"

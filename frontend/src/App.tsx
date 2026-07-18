@@ -6,6 +6,7 @@ import { Sidebar } from './components/layout/Sidebar'
 import { Topbar } from './components/layout/Topbar'
 import { ConfirmGateModal } from './components/ConfirmGateModal'
 import { staxxyWS } from './lib/ws'
+import { API_BASE, isTauri, showNativeWindow } from './lib/env'
 import { useAgentStore } from './stores/agent'
 import { usePcStore } from './stores/pc'
 import type { PendingConfirm } from './lib/types'
@@ -38,6 +39,7 @@ function GlobalWiring() {
       setState(d.state)
     })
     const offWake = staxxyWS.on('wake_word', () => {
+      if (isTauri) void showNativeWindow()
       toast('Staxxy is listening…', { description: 'Heard the wake word.' })
     })
     const offWakeChat = staxxyWS.on(
@@ -102,7 +104,7 @@ function GlobalWiring() {
     let lastBreak = Date.now()
     const check = async () => {
       try {
-        const settings = await fetch('/api/settings').then((r) => r.json())
+        const settings = await fetch(`${API_BASE}/api/settings`).then((r) => r.json())
         const enabled = settings.break_reminders === 'true'
         const intervalMs = Number(settings.break_interval_min || 50) * 60_000
         if (enabled && Date.now() - lastBreak >= intervalMs) {

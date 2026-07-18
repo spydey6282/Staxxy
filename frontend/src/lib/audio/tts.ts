@@ -1,5 +1,6 @@
 /** TTS playback with a Web Audio analyser feeding the hexagon. */
 import { useAgentStore } from '../../stores/agent'
+import { API_BASE } from '../env'
 
 let ctx: AudioContext | null = null
 let currentSource: AudioBufferSourceNode | null = null
@@ -13,7 +14,7 @@ function ensureCtx(): AudioContext {
 
 /** Tell the backend when Staxxy is speaking so her ears don't hear herself. */
 function notifySpeaking(speaking: boolean) {
-  void fetch('/api/voice/speaking', {
+  void fetch(`${API_BASE}/api/voice/speaking`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ speaking }),
@@ -42,7 +43,7 @@ export async function speak(text: string): Promise<void> {
   if (!trimmed) return
   stopSpeaking()
 
-  const res = await fetch('/api/voice/tts', {
+  const res = await fetch(`${API_BASE}/api/voice/tts`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: trimmed }),

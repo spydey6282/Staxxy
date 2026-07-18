@@ -1,4 +1,5 @@
 /** WebSocket client — auto-reconnecting, event-bus style. */
+import { WS_URL } from './env'
 
 type Handler = (data: any) => void
 
@@ -10,8 +11,7 @@ class StaxxyWS {
 
   connect() {
     if (this.ws && this.ws.readyState <= WebSocket.OPEN) return
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-    this.ws = new WebSocket(`${proto}://${location.host}/ws`)
+    this.ws = new WebSocket(WS_URL)
     this.ws.onopen = () => {
       this.retry = 0
       this.queue.splice(0).forEach((m) => this.ws?.send(m))

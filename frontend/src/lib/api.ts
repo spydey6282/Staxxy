@@ -1,7 +1,8 @@
-/** Tiny typed fetch wrapper — all requests go through the Vite proxy. */
+/** Tiny typed fetch wrapper — Vite proxy in the browser, direct in Tauri. */
+import { API_BASE } from './env'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(API_BASE + path, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
   })
