@@ -6,7 +6,7 @@
 
 *Say "Hey Staxxy" and she wakes up, listens, and gets it done.*
 
-[![Download](https://img.shields.io/badge/⬇_Download-Staxxy_v0.2.0_for_Windows-a855f7?style=for-the-badge)](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.2.0_x64-setup.exe)
+[![Download](https://img.shields.io/badge/⬇_Download-Staxxy_v0.2.1_for_Windows-a855f7?style=for-the-badge)](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.2.1_x64-setup.exe)
 
 [All releases](https://github.com/spydey6282/Staxxy/releases) · Windows 10/11 x64 · per-user install, no admin needed
 
@@ -21,12 +21,13 @@ Say **"Hey Staxxy"** from anywhere — even with the window closed to the tray:
 
 1. Her window rises from the system tray
 2. If you paused, she asks *"Yes? What do you need?"* out loud
-3. She listens, does the thing, and answers with her voice
+3. She waits up to **20 seconds** for you to start — then listens for **as long as you keep talking**, riding out natural pauses, and only answers when you're done
+4. Talking too much? Say **"Stop, Staxxy"** while she speaks and she goes quiet instantly
 
 No buttons. No clicks. The wake word (Vosk) and speech-to-text (Whisper) run **100% offline on your PC** — no audio ever leaves it. She even mutes her own ears while speaking so she never wakes herself.
 
 ### 🧠 Three brains, one memory
-Pick your AI in Settings — your memories, tasks, and notes live in Staxxy's local database and **survive every switch**:
+Pick your AI in Settings — your memories, tasks, and notes live in Staxxy's local database and **survive every switch**. She even remembers which model you last used with each brain:
 
 | Provider | Cost | Privacy |
 |---|---|---|
@@ -55,7 +56,7 @@ Settings lets you pick **which microphone** she listens on and **which speaker**
 
 ## 🚀 Getting started
 
-1. **[Download the installer](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.2.0_x64-setup.exe)** and run it — the Python backend is bundled, no terminal needed.
+1. **[Download the installer](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.2.1_x64-setup.exe)** and run it — the Python backend is bundled, no terminal needed.
 2. Pick a brain:
    - **Local (private):** install [Ollama](https://ollama.com), then:
      ```
