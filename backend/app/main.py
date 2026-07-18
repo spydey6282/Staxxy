@@ -13,12 +13,15 @@ from .core.activity import recent_activity
 from .core.db import init_db
 from .core.events import hub
 from .modules import chat, dashboard, memory_api, notes, pc, settings, tasks, voice
+from .voice.ears import ears
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    ears.start(asyncio.get_running_loop())
     yield
+    ears.stop()
 
 
 app = FastAPI(title="Staxxy", version="0.1.0", lifespan=lifespan)

@@ -1,6 +1,7 @@
-"""Voice module — edge-tts synthesis with a small mp3 cache."""
+"""Voice module — edge-tts synthesis with a small mp3 cache + local STT."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 
 from ..core.config import TTS_CACHE_DIR
 from ..core.settings_store import get_setting
+from ..voice.ears import ears
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
@@ -79,3 +81,40 @@ async def synthesize(req: TTSRequest):
             )
 
     return FileResponse(out_path, media_type="audio/mpeg")
+
+
+# ---------- Local speech-to-text (Whisper via the Ears) ----------
+
+@router.get("/status")
+def voice_status() -> dict:
+    return {
+        "ears": ears.available,
+        "why": ears.why_unavailable,
+        "wake_word": get_setting("wake_word") == "true",
+    }
+
+
+@router.post("/listen")
+async def listen() -> dict:
+    """Push-to-talk: record one utterance from the default mic and transcribe.
+    Blocking mic work runs in a thread; returns {"ok", "text"}."""
+    try:
+        text = await asyncio.to_thread(ears.listen_once)
+    except RuntimeError as e:
+        return {"ok": False, "error": str(e), "next_step": "Check the Windows microphone."}
+    return {"ok": True, "text": text}
+
+
+class SpeakState(BaseModel):
+    speaking: bool
+
+
+@router.post("/speaking")
+def set_speaking(state: SpeakState) -> dict:
+    """Frontend tells us when Staxxy's voice is playing so the wake-word
+    listener doesn't trigger on her own speech."""
+    if state.speaking:
+        ears.suspend()
+    else:
+        ears.resume()
+    return {"ok": True}

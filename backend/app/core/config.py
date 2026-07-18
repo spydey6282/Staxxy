@@ -17,6 +17,13 @@ DB_PATH = DATA_DIR / "staxxy.db"
 TTS_CACHE_DIR = DATA_DIR / "tts-cache"
 TTS_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
+# Speech models (vosk wake word, whisper STT) — outside OneDrive, shared
+# between dev and the packaged exe.
+MODELS_DIR = Path(
+    os.environ.get("STAXXY_MODELS_DIR", Path(os.environ.get("LOCALAPPDATA", DATA_DIR)) / "staxxy/models")
+)
+MODELS_DIR.mkdir(parents=True, exist_ok=True)
+
 HOST = "127.0.0.1"
 PORT = 8756
 
@@ -34,6 +41,7 @@ DEFAULTS: dict[str, str] = {
     "break_reminders": "false",
     "break_interval_min": "50",
     "pc_confirm_risky": "true",
+    "wake_word": "true",
 }
 
 KEYRING_SERVICE = "staxxy"

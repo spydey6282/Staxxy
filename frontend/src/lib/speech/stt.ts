@@ -1,67 +1,53 @@
-/** Speech-to-text via the Web Speech API — feature-detected, push-to-talk. */
-
-type SpeechRecognitionCtor = new () => any
-
-function getRecognitionCtor(): SpeechRecognitionCtor | null {
-  const w = window as any
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
-}
-
-export function sttSupported(): boolean {
-  return getRecognitionCtor() !== null
-}
+/** Speech-to-text via the backend's local Whisper (works in browser AND the
+ * native window — no Web Speech API dependency). Push-to-talk. */
 
 export interface SttSession {
   stop: () => void
 }
 
+/** Kept for API compatibility: backend STT is always "supported" — the
+ * backend reports an honest error if the mic is unusable. */
+export function sttSupported(): boolean {
+  return true
+}
+
 /**
- * Start listening. Calls onInterim with live partials and onFinal exactly once
- * with the final transcript (empty string if nothing was heard).
+ * Start listening via the backend mic. Calls onFinal exactly once with the
+ * transcript (empty string if nothing was heard). There are no live partials
+ * with Whisper; onInterim fires once with a listening hint.
  */
 export function startStt(
   onInterim: (text: string) => void,
   onFinal: (text: string) => void,
   onError: (message: string) => void,
 ): SttSession | null {
-  const Ctor = getRecognitionCtor()
-  if (!Ctor) {
-    onError('Speech recognition is not available in this browser. Try Edge or Chrome.')
-    return null
-  }
-  const rec = new Ctor()
-  rec.lang = 'en-US'
-  rec.interimResults = true
-  rec.continuous = false
+  let cancelled = false
+  onInterim('')
 
-  let finalText = ''
-  let finished = false
-  const finish = () => {
-    if (finished) return
-    finished = true
-    onFinal(finalText.trim())
-  }
-
-  rec.onresult = (ev: any) => {
-    let interim = ''
-    for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      const r = ev.results[i]
-      if (r.isFinal) finalText += r[0].transcript
-      else interim += r[0].transcript
+  void (async () => {
+    try {
+      const res = await fetch('/api/voice/listen', { method: 'POST' })
+      const data = (await res.json()) as { ok: boolean; text?: string; error?: string }
+      if (cancelled) return
+      if (!data.ok) {
+        onError(data.error ?? 'Speech input failed.')
+        onFinal('')
+        return
+      }
+      onFinal((data.text ?? '').trim())
+    } catch {
+      if (!cancelled) {
+        onError("Couldn't reach Staxxy's ears — is the backend running?")
+        onFinal('')
+      }
     }
-    onInterim((finalText + interim).trim())
-  }
-  rec.onerror = (ev: any) => {
-    if (ev.error === 'no-speech' || ev.error === 'aborted') return finish()
-    onError(
-      ev.error === 'not-allowed'
-        ? 'Microphone access was denied. Allow it in browser settings.'
-        : `Speech recognition error: ${ev.error}`,
-    )
-    finish()
-  }
-  rec.onend = finish
-  rec.start()
+  })()
 
-  return { stop: () => rec.stop() }
+  return {
+    stop: () => {
+      // Recording stops on silence server-side; stop just ignores the result.
+      cancelled = true
+      onFinal('')
+    },
+  }
 }

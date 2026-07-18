@@ -7,7 +7,7 @@ import { api } from '../lib/api'
 import { staxxyWS } from '../lib/ws'
 import { speak, stopSpeaking } from '../lib/audio/tts'
 import { startMicMeter, stopMicMeter } from '../lib/audio/mic'
-import { sttSupported, startStt, type SttSession } from '../lib/speech/stt'
+import { startStt, type SttSession } from '../lib/speech/stt'
 import type { Conversation } from '../lib/types'
 import { useEffect } from 'react'
 
@@ -39,13 +39,6 @@ export function VoicePage() {
   }, [])
 
   const startTalk = async () => {
-    if (!sttSupported()) {
-      toast.error('Speech input unavailable', {
-        description:
-          'This browser has no speech recognition — use Edge or Chrome, or the Chat page to type.',
-      })
-      return
-    }
     stopSpeaking()
     setTranscript('')
     setReply('')
@@ -109,9 +102,8 @@ export function VoicePage() {
         )}
         {!transcript && !reply && (
           <p className="text-sm text-ink-500">
-            {sttSupported()
-              ? 'Tap the mic and start talking to Staxxy.'
-              : 'Speech recognition unavailable in this browser — try Edge or Chrome.'}
+            Tap the mic — or just say <span className="text-neon-300">&ldquo;Hey Staxxy&rdquo;</span>{' '}
+            anytime.
           </p>
         )}
       </div>

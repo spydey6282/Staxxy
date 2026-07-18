@@ -11,6 +11,15 @@ function ensureCtx(): AudioContext {
   return ctx
 }
 
+/** Tell the backend when Staxxy is speaking so her ears don't hear herself. */
+function notifySpeaking(speaking: boolean) {
+  void fetch('/api/voice/speaking', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ speaking }),
+  }).catch(() => {})
+}
+
 export function stopSpeaking() {
   if (currentSource) {
     try {
@@ -19,6 +28,7 @@ export function stopSpeaking() {
       /* already stopped */
     }
     currentSource = null
+    notifySpeaking(false)
   }
   cancelAnimationFrame(rafId)
   const { setState, setAmplitude } = useAgentStore.getState()
@@ -53,6 +63,7 @@ export async function speak(text: string): Promise<void> {
   const { setState, setAmplitude } = useAgentStore.getState()
   setState('speaking')
   currentSource = source
+  notifySpeaking(true)
 
   const data = new Uint8Array(analyser.frequencyBinCount)
   const tick = () => {
@@ -73,4 +84,5 @@ export async function speak(text: string): Promise<void> {
   setAmplitude(0)
   if (useAgentStore.getState().state === 'speaking') setState('idle')
   currentSource = null
+  notifySpeaking(false)
 }

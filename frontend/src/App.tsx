@@ -23,6 +23,9 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 5_000 } },
 })
 
+/** Conversations started by the wake word — their replies are always spoken. */
+const wakeConversations = new Set<number>()
+
 function GlobalWiring() {
   const setState = useAgentStore((s) => s.setState)
   useEffect(() => {
@@ -34,6 +37,27 @@ function GlobalWiring() {
       if (d.state === 'idle' && (current === 'speaking' || current === 'listening')) return
       setState(d.state)
     })
+    const offWake = staxxyWS.on('wake_word', () => {
+      toast('Staxxy is listening…', { description: 'Heard the wake word.' })
+    })
+    const offWakeChat = staxxyWS.on(
+      'wake_chat',
+      (d: { conversation_id: number; text: string }) => {
+        wakeConversations.add(d.conversation_id)
+        toast('You said', { description: d.text })
+        queryClient.invalidateQueries({ queryKey: ['conversations'] })
+      },
+    )
+    const offDone = staxxyWS.on(
+      'chat_done',
+      (d: { conversation_id: number; content: string }) => {
+        if (!wakeConversations.has(d.conversation_id)) return
+        wakeConversations.delete(d.conversation_id)
+        void import('./lib/audio/tts').then(({ speak }) =>
+          speak(d.content).catch(() => undefined),
+        )
+      },
+    )
     const offMem = staxxyWS.on('memories_saved', (mems: { content: string }[]) => {
       queryClient.invalidateQueries({ queryKey: ['memories'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
@@ -62,6 +86,9 @@ function GlobalWiring() {
     })
     return () => {
       offState()
+      offWake()
+      offWakeChat()
+      offDone()
       offMem()
       offTool()
       offConfirm()

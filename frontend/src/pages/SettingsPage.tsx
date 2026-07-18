@@ -207,6 +207,18 @@ export function SettingsPage() {
           />
           Speak replies aloud automatically
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={field('wake_word') === 'true'}
+            onChange={(e) => void save({ wake_word: String(e.target.checked) })}
+            className="accent-neon-500"
+          />
+          Always listen for &ldquo;Hey Staxxy&rdquo;
+        </label>
+        <p className="text-xs text-ink-500">
+          Wake word + speech-to-text run fully on your PC — no audio ever leaves it.
+        </p>
       </section>
 
       {/* Breaks */}
