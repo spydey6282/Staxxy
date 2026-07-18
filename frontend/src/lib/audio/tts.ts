@@ -5,11 +5,43 @@ import { API_BASE } from '../env'
 let ctx: AudioContext | null = null
 let currentSource: AudioBufferSourceNode | null = null
 let rafId = 0
+let sinkId = '' // '' = system default speaker
 
 function ensureCtx(): AudioContext {
   if (!ctx) ctx = new AudioContext()
   if (ctx.state === 'suspended') void ctx.resume()
+  applySink(ctx)
   return ctx
+}
+
+function applySink(c: AudioContext) {
+  const anyCtx = c as AudioContext & { setSinkId?: (id: string) => Promise<void> }
+  if (typeof anyCtx.setSinkId === 'function') {
+    void anyCtx.setSinkId(sinkId).catch(() => {
+      /* device unplugged — falls back to default */
+    })
+  }
+}
+
+/** Route Staxxy's voice to a specific speaker ('' = system default). */
+export function setOutputDevice(deviceId: string) {
+  sinkId = deviceId
+  if (ctx) applySink(ctx)
+}
+
+/** List available speakers. Labels appear once any getUserMedia was granted. */
+export async function listOutputDevices(): Promise<{ deviceId: string; label: string }[]> {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    return devices
+      .filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'communications')
+      .map((d, i) => ({
+        deviceId: d.deviceId,
+        label: d.label || `Speaker ${i + 1}`,
+      }))
+  } catch {
+    return []
+  }
 }
 
 /** Tell the backend when Staxxy is speaking so her ears don't hear herself. */

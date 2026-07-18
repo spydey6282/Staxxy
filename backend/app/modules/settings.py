@@ -22,7 +22,13 @@ ALLOWED_KEYS = {
     "break_interval_min",
     "pc_confirm_risky",
     "wake_word",
+    "input_device",
+    "output_device",
 }
+
+
+# Secrets that may live in Windows Credential Manager (never in SQLite).
+ALLOWED_SECRETS = {"anthropic_api_key", "gemini_api_key"}
 
 
 class SettingsPatch(BaseModel):
@@ -54,7 +60,7 @@ async def providers() -> dict:
 
 @router.post("/secrets")
 def save_secret(secret: SecretIn) -> dict:
-    if secret.name != "anthropic_api_key":
+    if secret.name not in ALLOWED_SECRETS:
         return {"ok": False, "error": "Unknown secret name"}
     set_secret(secret.name, secret.value)
     return {"ok": True}

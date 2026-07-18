@@ -33,18 +33,30 @@ function GlobalWiring() {
     staxxyWS.connect()
     const offState = staxxyWS.on('agent_state', (d) => {
       const current = useAgentStore.getState().state
-      // Backend can't force us out of sleeping/speaking/listening mid-activity
+      // Sleeping is user-chosen; speaking is frontend-owned (TTS playback
+      // ends it). Everything else — including wake-word listening — is
+      // driven by the backend, so let its transitions through.
       if (current === 'sleeping') return
-      if (d.state === 'idle' && (current === 'speaking' || current === 'listening')) return
+      if (d.state === 'idle' && current === 'speaking') return
       setState(d.state)
     })
     const offWake = staxxyWS.on('wake_word', () => {
       if (isTauri) void showNativeWindow()
       toast('Staxxy is listening…', { description: 'Heard the wake word.' })
     })
+    // Bare "hey staxxy": raise the window and speak the greeting; while it
+    // plays the backend's ears are suspended (notifySpeaking), then they
+    // listen for the follow-up command — no clicks needed.
+    const offGreeting = staxxyWS.on('wake_greeting', (d: { text: string }) => {
+      if (isTauri) void showNativeWindow()
+      void import('./lib/audio/tts').then(({ speak }) =>
+        speak(d.text).catch(() => undefined),
+      )
+    })
     const offWakeChat = staxxyWS.on(
       'wake_chat',
       (d: { conversation_id: number; text: string }) => {
+        if (isTauri) void showNativeWindow()
         wakeConversations.add(d.conversation_id)
         toast('You said', { description: d.text })
         queryClient.invalidateQueries({ queryKey: ['conversations'] })
@@ -89,6 +101,7 @@ function GlobalWiring() {
     return () => {
       offState()
       offWake()
+      offGreeting()
       offWakeChat()
       offDone()
       offMem()
@@ -97,6 +110,21 @@ function GlobalWiring() {
       offResolved()
     }
   }, [setState])
+
+  // Restore the chosen output speaker once per launch.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const settings = await fetch(`${API_BASE}/api/settings`).then((r) => r.json())
+        if (settings.output_device) {
+          const { setOutputDevice } = await import('./lib/audio/tts')
+          setOutputDevice(settings.output_device)
+        }
+      } catch {
+        /* backend not up yet — Settings page applies it on change anyway */
+      }
+    })()
+  }, [])
 
   // Break reminders — polls settings; timer runs client-side.
   useEffect(() => {

@@ -6,7 +6,11 @@ Pipeline (all local, nothing leaves the PC):
 - On wake: broadcast `wake_word`, then record until silence (RMS-based VAD)
   and transcribe with faster-whisper. The transcript is dispatched as a chat
   turn, so saying "hey staxxy, open spotify" just works.
+- Bare "hey staxxy" with no command: Staxxy answers ("Yes? What do you
+  need?") via the frontend TTS, then listens again for the follow-up.
 - Push-to-talk uses the same record+transcribe path via /api/voice/listen.
+- The mic is chosen by the `input_device` setting (sounddevice index; empty
+  = system default) and hot-swaps when the setting changes.
 """
 from __future__ import annotations
 
@@ -40,8 +44,52 @@ SILENCE_RMS = 300
 MAX_UTTERANCE_S = 12.0
 SILENCE_END_S = 1.2
 PRE_ROLL_BLOCKS = 2
+FOLLOWUP_WAIT_S = 6.0  # how long to wait for speech after the greeting
 
 _VOSK_MODEL_DIR = MODELS_DIR / "vosk-model-small-en-us-0.15"
+
+
+def selected_input_device() -> int | None:
+    """The configured mic as a sounddevice index, or None for system default."""
+    raw = (get_setting("input_device") or "").strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
+def list_input_devices() -> list[dict]:
+    """Enumerate input-capable devices, one entry per physical mic.
+
+    Windows exposes every mic through several host APIs (MME, DirectSound,
+    WASAPI...); we list only the default host API's view so each mic shows up
+    once, with the index sounddevice expects.
+    """
+    import sounddevice as sd
+
+    devices = []
+    try:
+        default_in = sd.default.device[0]
+        hostapis = sd.query_hostapis()
+        default_api = sd.query_devices(default_in)["hostapi"] if default_in >= 0 else 0
+        for idx, dev in enumerate(sd.query_devices()):
+            if dev["max_input_channels"] <= 0 or dev["hostapi"] != default_api:
+                continue
+            if "sound mapper" in dev["name"].lower():
+                continue  # meta-device — same as "system default"
+            devices.append(
+                {
+                    "index": idx,
+                    "name": dev["name"],
+                    "default": idx == default_in,
+                    "hostapi": hostapis[dev["hostapi"]]["name"],
+                }
+            )
+    except Exception as e:
+        log.warning("Device enumeration failed: %s", e)
+    return devices
 
 
 class Ears:
@@ -109,22 +157,25 @@ class Ears:
         return " ".join(s.text.strip() for s in segments).strip()
 
     def listen_once(self, max_wait_for_speech: float = 6.0) -> str:
-        """Push-to-talk: open a fresh mic stream, wait for speech, record until
-        silence, transcribe. Blocking — call via asyncio.to_thread. Raises
-        RuntimeError with an honest message when the mic is unusable."""
+        """Push-to-talk: open a fresh stream on the chosen mic, wait for speech,
+        record until silence, transcribe. Blocking — call via asyncio.to_thread.
+        Raises RuntimeError with an honest message when the mic is unusable."""
         import sounddevice as sd
 
         self.suspend()
         try:
             stream = sd.RawInputStream(
-                samplerate=SAMPLE_RATE, blocksize=BLOCK_SIZE, dtype="int16", channels=1
+                samplerate=SAMPLE_RATE,
+                blocksize=BLOCK_SIZE,
+                dtype="int16",
+                channels=1,
+                device=selected_input_device(),
             )
             stream.start()
         except Exception as e:
             self.resume()
             raise RuntimeError(f"No usable microphone: {e}") from e
         try:
-            # Wait for voice to start.
             started = time.monotonic()
             pre: list[bytes] = []
             while time.monotonic() - started < max_wait_for_speech:
@@ -184,6 +235,94 @@ class Ears:
                 break
         return b"".join(chunks)
 
+    def _greet_and_listen(self, stream) -> str:
+        """Bare wake word: say the greeting via the frontend, then listen for a
+        follow-up command on the already-open stream. Returns the transcript."""
+        name = get_setting("user_name") or ""
+        greeting = f"Yes, {name}? What do you need?" if name else "Yes? What do you need?"
+        self._emit("wake_greeting", {"text": greeting})
+
+        # The frontend suspends us while the greeting plays; wait for that
+        # cycle (start → finish), with timeouts in case no client is around.
+        deadline = time.monotonic() + 4.0
+        while time.monotonic() < deadline and not self._suspended.is_set():
+            if self._stop.is_set():
+                return ""
+            time.sleep(0.05)
+        deadline = time.monotonic() + 12.0
+        while time.monotonic() < deadline and self._suspended.is_set():
+            if self._stop.is_set():
+                return ""
+            time.sleep(0.05)
+
+        # Drop audio buffered while we waited (contains the greeting itself).
+        try:
+            backlog = stream.read_available
+            if backlog:
+                stream.read(backlog)
+        except Exception:
+            pass
+
+        self._emit("agent_state", {"state": "listening"})
+        started = time.monotonic()
+        pre: list[bytes] = []
+        while time.monotonic() - started < FOLLOWUP_WAIT_S and not self._stop.is_set():
+            block, _ = stream.read(BLOCK_SIZE)
+            raw = bytes(block)
+            pre.append(raw)
+            if len(pre) > PRE_ROLL_BLOCKS:
+                pre.pop(0)
+            if _rms(raw) >= SILENCE_RMS:
+                pcm = self._record_utterance(stream, pre)
+                self._emit("agent_state", {"state": "thinking"})
+                try:
+                    return self.transcribe(pcm)
+                except Exception as e:
+                    log.warning("Whisper failed on follow-up: %s", e)
+                    return ""
+        return ""  # stayed silent — go back to sleep quietly
+
+    def _handle_wake(self, stream, ring: list[bytes]) -> None:
+        """Wake word detected: capture the command (or greet + retry once)."""
+        self._emit("wake_word", {})
+        self._emit("agent_state", {"state": "listening"})
+        pcm = self._record_utterance(stream, list(ring))
+
+        # The pre-roll holds the tail of "hey staxxy" (always voiced), so look
+        # past it: no voiced audio after the wake phrase = a bare "hey staxxy".
+        # Skipping Whisper here also avoids its silence hallucinations ("you",
+        # "thank you") turning into phantom chat commands.
+        offset = PRE_ROLL_BLOCKS * BLOCK_SIZE * 2  # int16 mono = 2 bytes/frame
+        step = BLOCK_SIZE * 2
+        voiced = any(
+            _rms(pcm[i : i + step]) >= SILENCE_RMS for i in range(offset, len(pcm), step)
+        )
+
+        text = ""
+        if voiced:
+            self._emit("agent_state", {"state": "thinking"})
+            try:
+                text = self.transcribe(pcm)
+            except Exception as e:
+                log.warning("Whisper failed: %s", e)
+                self._emit("agent_state", {"state": "idle"})
+                return
+            # Strip a leading wake phrase if Whisper caught it too.
+            lowered = text.lower()
+            for p in WAKE_PHRASES:
+                if lowered.startswith(p):
+                    text = text[len(p):].lstrip(" ,.!?")
+                    break
+        if not text:
+            # Just "hey staxxy" — answer and listen for the actual command.
+            text = self._greet_and_listen(stream)
+        log.info("Wake command: %r", text)
+        if text:
+            self._emit("stt_result", {"text": text, "source": "wake"})
+            self._dispatch_chat(text)
+        else:
+            self._emit("agent_state", {"state": "idle"})
+
     def _run(self) -> None:
         import sounddevice as sd
         import vosk
@@ -199,74 +338,77 @@ class Ears:
         grammar = json.dumps([*WAKE_PHRASES, "[unk]"])
         rec = vosk.KaldiRecognizer(model, SAMPLE_RATE, grammar)
 
-        try:
-            stream = sd.RawInputStream(
-                samplerate=SAMPLE_RATE, blocksize=BLOCK_SIZE, dtype="int16", channels=1
-            )
-            stream.start()
-        except Exception as e:
-            self.why_unavailable = f"No usable microphone: {e}"
-            log.warning(self.why_unavailable)
-            return
-
-        self.available = True
-        log.info("Ears online — listening for 'hey staxxy'")
-        ring: list[bytes] = []
-
+        last_error = ""
         while not self._stop.is_set():
+            device = selected_input_device()
             try:
-                block, _ = stream.read(BLOCK_SIZE)
-            except Exception:
-                time.sleep(0.5)
-                continue
-            if self._suspended.is_set() or get_setting("wake_word") != "true":
-                rec.Reset()
-                ring.clear()
-                continue
-            raw = bytes(block)
-            ring.append(raw)
-            if len(ring) > PRE_ROLL_BLOCKS:
-                ring.pop(0)
-
-            heard = ""
-            if rec.AcceptWaveform(raw):
-                heard = json.loads(rec.Result()).get("text", "")
-            else:
-                heard = json.loads(rec.PartialResult()).get("partial", "")
-            if not heard:
-                continue
-            if any(p in heard for p in WAKE_PHRASES):
-                rec.Reset()
-                log.info("Wake word heard: %r", heard)
-                self._emit("wake_word", {"heard": heard})
-                self._emit("agent_state", {"state": "listening"})
-                pcm = self._record_utterance(stream, list(ring))
-                ring.clear()
-                self._emit("agent_state", {"state": "thinking"})
-                try:
-                    text = self.transcribe(pcm)
-                except Exception as e:
-                    log.warning("Whisper failed: %s", e)
-                    self._emit("agent_state", {"state": "idle"})
-                    continue
-                # Strip a leading wake phrase if Whisper caught it too.
-                lowered = text.lower()
-                for p in WAKE_PHRASES:
-                    if lowered.startswith(p):
-                        text = text[len(p):].lstrip(" ,.!?")
+                stream = sd.RawInputStream(
+                    samplerate=SAMPLE_RATE,
+                    blocksize=BLOCK_SIZE,
+                    dtype="int16",
+                    channels=1,
+                    device=device,
+                )
+                stream.start()
+            except Exception as e:
+                msg = f"Microphone unusable (device={device if device is not None else 'default'}): {e}"
+                if msg != last_error:
+                    log.warning(msg)
+                    last_error = msg
+                self.available = False
+                self.why_unavailable = msg
+                # Wait, then retry — the mic may appear or the setting change.
+                for _ in range(30):
+                    if self._stop.is_set():
+                        return
+                    if selected_input_device() != device:
                         break
-                log.info("Wake command: %r", text)
-                if text:
-                    self._emit("stt_result", {"text": text, "source": "wake"})
-                    self._dispatch_chat(text)
-                else:
-                    # Woke up but heard nothing — greet and go back to idle.
-                    self._emit("stt_result", {"text": "", "source": "wake"})
-                    self._emit("agent_state", {"state": "idle"})
+                    time.sleep(0.1)
+                continue
 
-        stream.stop()
-        stream.close()
-        self.available = False
+            self.available = True
+            self.why_unavailable = ""
+            last_error = ""
+            log.info(
+                "Ears online — listening for 'hey staxxy' (device=%s)",
+                device if device is not None else "default",
+            )
+            ring: list[bytes] = []
+
+            while not self._stop.is_set():
+                if selected_input_device() != device:
+                    log.info("Input device changed — reopening mic")
+                    break  # outer loop reopens with the new device
+                try:
+                    block, _ = stream.read(BLOCK_SIZE)
+                except Exception:
+                    time.sleep(0.5)
+                    continue
+                if self._suspended.is_set() or get_setting("wake_word") != "true":
+                    rec.Reset()
+                    ring.clear()
+                    continue
+                raw = bytes(block)
+                ring.append(raw)
+                if len(ring) > PRE_ROLL_BLOCKS:
+                    ring.pop(0)
+
+                heard = ""
+                if rec.AcceptWaveform(raw):
+                    heard = json.loads(rec.Result()).get("text", "")
+                else:
+                    heard = json.loads(rec.PartialResult()).get("partial", "")
+                if not heard:
+                    continue
+                if any(p in heard for p in WAKE_PHRASES):
+                    rec.Reset()
+                    log.info("Wake word heard: %r", heard)
+                    self._handle_wake(stream, ring)
+                    ring.clear()
+
+            stream.stop()
+            stream.close()
+            self.available = False
 
 
 ears = Ears()

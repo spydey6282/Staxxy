@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from ..core.config import TTS_CACHE_DIR
 from ..core.settings_store import get_setting
-from ..voice.ears import ears
+from ..voice.ears import ears, list_input_devices, selected_input_device
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
 
@@ -91,6 +91,15 @@ def voice_status() -> dict:
         "ears": ears.available,
         "why": ears.why_unavailable,
         "wake_word": get_setting("wake_word") == "true",
+    }
+
+
+@router.get("/devices")
+def audio_devices() -> dict:
+    """Input mics visible to the backend; index matches the `input_device` setting."""
+    return {
+        "inputs": list_input_devices(),
+        "selected": selected_input_device(),
     }
 
 

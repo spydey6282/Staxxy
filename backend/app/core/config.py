@@ -45,6 +45,10 @@ DEFAULTS: dict[str, str] = {
     "break_interval_min": "50",
     "pc_confirm_risky": "true",
     "wake_word": "true",
+    # Audio devices: "" = system default. Input is a sounddevice index (str);
+    # output is handled by the frontend (browser sinkId), stored for the UI.
+    "input_device": "",
+    "output_device": "",
 }
 
 KEYRING_SERVICE = "staxxy"

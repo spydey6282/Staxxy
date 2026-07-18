@@ -1,15 +1,35 @@
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, RefreshCw, Volume2 } from 'lucide-react'
+import { KeyRound, Mic, RefreshCw, Volume2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { api } from '../lib/api'
-import type { ProviderStatus, Settings } from '../lib/types'
-import { speak } from '../lib/audio/tts'
+import type { AudioDevices, ProviderStatus, Settings } from '../lib/types'
+import { listOutputDevices, setOutputDevice, speak } from '../lib/audio/tts'
+
+/** Per-cloud-provider key config so the UI stays generic. */
+const CLOUD_KEYS: Record<string, { secret: string; placeholder: string; hint: string }> = {
+  anthropic: {
+    secret: 'anthropic_api_key',
+    placeholder: 'Paste Anthropic API key…',
+    hint: 'Stored in Windows Credential Manager — never written to the database.',
+  },
+  gemini: {
+    secret: 'gemini_api_key',
+    placeholder: 'Paste Gemini API key…',
+    hint: 'Free key at aistudio.google.com/apikey — stored in Windows Credential Manager.',
+  },
+}
+
+const DEFAULT_MODELS: Record<string, string> = {
+  anthropic: 'claude-opus-4-8',
+  gemini: 'gemini-2.5-flash',
+}
 
 export function SettingsPage() {
   const queryClient = useQueryClient()
   const [local, setLocal] = useState<Settings>({})
   const [apiKey, setApiKey] = useState('')
+  const [speakers, setSpeakers] = useState<{ deviceId: string; label: string }[]>([])
 
   const { data: settings } = useQuery({
     queryKey: ['settings'],
@@ -23,14 +43,35 @@ export function SettingsPage() {
     queryKey: ['voices'],
     queryFn: () => api.get<{ voices: string[] }>('/api/voice/voices'),
   })
+  const { data: mics } = useQuery({
+    queryKey: ['audio-devices'],
+    queryFn: () => api.get<AudioDevices>('/api/voice/devices'),
+  })
+
+  const provider = local.provider ?? ''
+  const cloud = CLOUD_KEYS[provider]
   const { data: keyStatus } = useQuery({
-    queryKey: ['secret', 'anthropic_api_key'],
-    queryFn: () => api.get<{ set: boolean }>('/api/settings/secrets/anthropic_api_key'),
+    queryKey: ['secret', cloud?.secret ?? 'none'],
+    queryFn: () => api.get<{ set: boolean }>(`/api/settings/secrets/${cloud!.secret}`),
+    enabled: !!cloud,
   })
 
   useEffect(() => {
     if (settings) setLocal(settings)
   }, [settings])
+
+  // Speaker labels need one granted getUserMedia; ask quietly, then release.
+  useEffect(() => {
+    void (async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        stream.getTracks().forEach((t) => t.stop())
+      } catch {
+        /* labels stay generic without permission — fine */
+      }
+      setSpeakers(await listOutputDevices())
+    })()
+  }, [])
 
   const save = async (patch: Settings) => {
     const next = { ...local, ...patch }
@@ -41,12 +82,25 @@ export function SettingsPage() {
     queryClient.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
+  const switchProvider = async (name: string) => {
+    // Each brain gets a sensible default model; memory lives in SQLite and
+    // survives every switch.
+    const patch: Settings = { provider: name }
+    if (DEFAULT_MODELS[name]) patch.chat_model = DEFAULT_MODELS[name]
+    if (name === 'ollama' && providers?.ollama.models?.length) {
+      patch.chat_model = providers.ollama.models.includes('llama3.1:8b')
+        ? 'llama3.1:8b'
+        : providers.ollama.models[0]
+    }
+    await save(patch)
+  }
+
   const saveKey = async () => {
-    if (!apiKey.trim()) return
-    await api.post('/api/settings/secrets', { name: 'anthropic_api_key', value: apiKey.trim() })
+    if (!apiKey.trim() || !cloud) return
+    await api.post('/api/settings/secrets', { name: cloud.secret, value: apiKey.trim() })
     setApiKey('')
     toast.success('API key saved to Windows Credential Manager')
-    queryClient.invalidateQueries({ queryKey: ['secret', 'anthropic_api_key'] })
+    queryClient.invalidateQueries({ queryKey: ['secret', cloud.secret] })
     queryClient.invalidateQueries({ queryKey: ['providers'] })
   }
 
@@ -85,16 +139,17 @@ export function SettingsPage() {
         <div className="flex items-center gap-3 text-sm">
           <span className="w-24 text-xs text-ink-500">Provider</span>
           <select
-            value={field('provider')}
-            onChange={(e) => void save({ provider: e.target.value })}
+            value={provider}
+            onChange={(e) => void switchProvider(e.target.value)}
             className="flex-1 rounded-lg bg-void-800/80 px-3 py-2 text-sm outline-none"
           >
-            <option value="ollama">Ollama (local)</option>
-            <option value="anthropic">Anthropic (cloud)</option>
+            <option value="ollama">Ollama (local, private)</option>
+            <option value="gemini">Google Gemini (cloud, free key)</option>
+            <option value="anthropic">Anthropic Claude (cloud)</option>
           </select>
         </div>
 
-        {field('provider') === 'ollama' && (
+        {provider === 'ollama' && (
           <>
             <div className="flex items-center gap-3 text-sm">
               <span className="w-24 text-xs text-ink-500">Model</span>
@@ -123,7 +178,7 @@ export function SettingsPage() {
           </>
         )}
 
-        {field('provider') === 'anthropic' && (
+        {cloud && (
           <>
             <div className="flex items-center gap-3 text-sm">
               <span className="w-24 text-xs text-ink-500">Model</span>
@@ -131,7 +186,7 @@ export function SettingsPage() {
                 value={field('chat_model')}
                 onChange={(e) => setLocal({ ...local, chat_model: e.target.value })}
                 onBlur={(e) => void save({ chat_model: e.target.value })}
-                placeholder="claude-opus-4-8"
+                placeholder={DEFAULT_MODELS[provider]}
                 className="flex-1 rounded-lg bg-void-800/80 px-3 py-2 text-sm outline-none"
               />
             </div>
@@ -141,9 +196,7 @@ export function SettingsPage() {
                 type="password"
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder={
-                  keyStatus?.set ? 'Key saved ✓ — paste to replace' : 'Paste Anthropic API key…'
-                }
+                placeholder={keyStatus?.set ? 'Key saved ✓ — paste to replace' : cloud.placeholder}
                 className="flex-1 rounded-lg bg-void-800/80 px-3 py-2 text-sm outline-none"
               />
               <button
@@ -154,11 +207,65 @@ export function SettingsPage() {
                 Save
               </button>
             </div>
-            <p className="text-xs text-ink-500">
-              Stored in Windows Credential Manager — never written to the database.
-            </p>
+            <p className="text-xs text-ink-500">{cloud.hint}</p>
           </>
         )}
+        <p className="text-xs text-ink-500">
+          Memories, tasks and notes live in Staxxy&rsquo;s local database — switching brains
+          never loses them.
+        </p>
+      </section>
+
+      {/* Audio devices */}
+      <section className="glass space-y-3 p-5">
+        <h3 className="text-sm font-semibold uppercase tracking-widest text-ink-300">
+          Audio devices
+        </h3>
+        <div className="flex items-center gap-3 text-sm">
+          <span className="flex w-24 items-center gap-1 text-xs text-ink-500">
+            <Mic size={12} /> Microphone
+          </span>
+          <select
+            value={field('input_device')}
+            onChange={(e) => void save({ input_device: e.target.value })}
+            className="flex-1 rounded-lg bg-void-800/80 px-3 py-2 text-sm outline-none"
+          >
+            <option value="">System default</option>
+            {(mics?.inputs ?? []).map((d) => (
+              <option key={d.index} value={String(d.index)}>
+                {d.name}
+                {d.default ? ' (default)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="text-xs text-ink-500">
+          &ldquo;Hey Staxxy&rdquo; and push-to-talk listen only on this microphone. Changes
+          apply instantly — no restart needed.
+        </p>
+        <div className="flex items-center gap-3 text-sm">
+          <span className="flex w-24 items-center gap-1 text-xs text-ink-500">
+            <Volume2 size={12} /> Speaker
+          </span>
+          <select
+            value={field('output_device')}
+            onChange={(e) => {
+              setOutputDevice(e.target.value)
+              void save({ output_device: e.target.value })
+            }}
+            className="flex-1 rounded-lg bg-void-800/80 px-3 py-2 text-sm outline-none"
+          >
+            <option value="">System default</option>
+            {speakers
+              .filter((s) => s.deviceId && s.deviceId !== 'default')
+              .map((s) => (
+                <option key={s.deviceId} value={s.deviceId}>
+                  {s.label}
+                </option>
+              ))}
+          </select>
+        </div>
+        <p className="text-xs text-ink-500">Where Staxxy&rsquo;s voice comes out.</p>
       </section>
 
       {/* Voice */}

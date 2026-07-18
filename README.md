@@ -4,7 +4,9 @@
 
 **Your AI desktop companion — local-first, voice-driven, always there.**
 
-[![Download](https://img.shields.io/badge/⬇_Download-Staxxy_v0.1.0_for_Windows-a855f7?style=for-the-badge)](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.1.0_x64-setup.exe)
+*Say "Hey Staxxy" and she wakes up, listens, and gets it done.*
+
+[![Download](https://img.shields.io/badge/⬇_Download-Staxxy_v0.2.0_for_Windows-a855f7?style=for-the-badge)](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.2.0_x64-setup.exe)
 
 [All releases](https://github.com/spydey6282/Staxxy/releases) · Windows 10/11 x64 · per-user install, no admin needed
 
@@ -12,47 +14,93 @@
 
 ---
 
-## What she can do
+## ✨ What she can do
 
-- 💬 **Chat** — streams replies from local AI (Ollama `llama3.1:8b`) or Anthropic cloud, your choice
-- 🧠 **Long-term memory** — remembers who you are and what matters between sessions (SQLite + embeddings, on your disk)
-- 🎙️ **"Hey Staxxy"** — always-on wake word + Whisper speech-to-text, 100% offline; no audio ever leaves your PC
-- 🔊 **Voice replies** — natural TTS with a live audio-reactive hexagon avatar
-- 🖥️ **PC control** — open apps and websites, list/close programs, run terminal commands; anything risky pops an approval dialog first (terminal commands *always* ask — that can't be turned off)
-- ✅ **Tasks & notes** — tell her in chat, they land in the built-in pages
-- 📊 **Dashboard** — morning briefing, stats, recent activity
-- 🫥 **System tray** — closing the window keeps her listening; the wake word brings her back up
+### 🎙️ Truly hands-free voice
+Say **"Hey Staxxy"** from anywhere — even with the window closed to the tray:
 
-## Getting started
+1. Her window rises from the system tray
+2. If you paused, she asks *"Yes? What do you need?"* out loud
+3. She listens, does the thing, and answers with her voice
 
-1. **[Download the installer](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.1.0_x64-setup.exe)** and run it.
-2. Install [Ollama](https://ollama.com), then pull the models:
-   ```
-   ollama pull llama3.1:8b
-   ollama pull nomic-embed-text
-   ```
-   *(or skip Ollama and drop an Anthropic API key into Settings — it's stored in Windows Credential Manager, never on disk in plain text)*
-3. Launch Staxxy and say **"Hey Staxxy"**.
+No buttons. No clicks. The wake word (Vosk) and speech-to-text (Whisper) run **100% offline on your PC** — no audio ever leaves it. She even mutes her own ears while speaking so she never wakes herself.
 
-## Privacy & safety
+### 🧠 Three brains, one memory
+Pick your AI in Settings — your memories, tasks, and notes live in Staxxy's local database and **survive every switch**:
 
-- Everything runs on `127.0.0.1` — chat, memory, voice models, database are all local
-- Wake word (Vosk) and speech-to-text (faster-whisper) are fully offline
-- API keys live only in Windows Credential Manager
-- Every PC action is logged, and destructive ones require your explicit click
+| Provider | Cost | Privacy |
+|---|---|---|
+| **Ollama** (default) | free | 100% local — nothing leaves your PC |
+| **Google Gemini** | free API key | cloud (chat only) |
+| **Anthropic Claude** | paid API key | cloud (chat only) |
 
-## Tech
+Gemini's free key takes 30 seconds at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). API keys are stored in **Windows Credential Manager** — never in a file, never in the database.
 
-| Layer | Stack |
+### 🖥️ PC control with a safety net
+- *"Open Spotify"* · *"Open youtube.com"* · *"What's running?"* · *"Close notepad"*
+- Terminal commands run **only after you click Approve** in a popup — that gate cannot be turned off
+- Risky actions (like force-closing apps) ask first too (configurable)
+- Every action lands in a visible activity log
+
+### 💬 Everything else
+- **Chat** — streaming replies, tool calls, conversation history
+- **Memory** — she extracts and remembers facts about you automatically (hybrid FTS + embedding search)
+- **Tasks & notes** — "remind me to..." / "note this down..." just work
+- **Dashboard** — greeting, briefing, stats, recent activity
+- **Voice replies** — natural TTS with a live audio-reactive hexagon avatar
+- **Break reminders** — she nags you to stretch (lovingly)
+
+### 🎛️ Your hardware, your choice
+Settings lets you pick **which microphone** she listens on and **which speaker** she talks through — handy with headsets, USB mics, or multi-monitor audio setups. Changes apply instantly.
+
+## 🚀 Getting started
+
+1. **[Download the installer](https://github.com/spydey6282/Staxxy/releases/latest/download/Staxxy_0.2.0_x64-setup.exe)** and run it — the Python backend is bundled, no terminal needed.
+2. Pick a brain:
+   - **Local (private):** install [Ollama](https://ollama.com), then:
+     ```
+     ollama pull llama3.1:8b
+     ollama pull nomic-embed-text
+     ```
+   - **Cloud (easy):** grab a free [Gemini key](https://aistudio.google.com/apikey) and paste it in Settings → AI brain
+3. Launch Staxxy and say **"Hey Staxxy"**. That's it.
+
+> First wake-word use needs the Vosk model in `%LOCALAPPDATA%\staxxy\models` — Staxxy's Settings page tells you if it's missing.
+
+## 🔒 Privacy & safety
+
+| | |
 |---|---|
-| Desktop shell | Tauri v2 (Rust) — tray, sidecar management |
-| Frontend | React 19 · TypeScript · Tailwind v4 · Vite |
-| Backend | FastAPI (Python) packaged with PyInstaller, spawned as a sidecar |
-| AI | Ollama (local) / Anthropic API · nomic-embed-text embeddings |
-| Voice | Vosk wake word · faster-whisper STT · edge-tts |
-| Storage | SQLite (WAL, FTS5) |
+| 🏠 | Backend binds to `127.0.0.1` only — nothing is exposed to the network |
+| 🎤 | Wake word + speech-to-text are fully offline (Vosk + faster-whisper) |
+| 🔑 | API keys live in Windows Credential Manager, never on disk in plain text |
+| 🛡️ | Destructive PC actions require an explicit Approve click — terminal commands always |
+| 📜 | Every PC action is logged where you can see it |
+| 💾 | Your data is a plain SQLite file on your own disk |
 
-## Building from source
+## 🏗️ How it's built
+
+```
+┌───────────────────────────────────────────────┐
+│  Tauri v2 shell (Rust)                        │
+│  system tray · sidecar lifecycle · installer  │
+│  ┌─────────────────────────────────────────┐  │
+│  │  React 19 + Tailwind v4 (WebView2)      │  │
+│  │  chat · dashboard · settings · hexagon  │  │
+│  └───────────────┬─────────────────────────┘  │
+└──────────────────┼────────────────────────────┘
+                   │ HTTP + WebSocket (127.0.0.1:8756)
+┌──────────────────▼────────────────────────────┐
+│  FastAPI backend (PyInstaller sidecar)        │
+│  ├─ Ears: Vosk wake word → Whisper STT       │
+│  ├─ Brains: Ollama / Gemini / Claude          │
+│  ├─ Memory: SQLite FTS5 + embeddings          │
+│  ├─ Tools: tasks · notes · memory · PC ctl    │
+│  └─ Voice: edge-tts synthesis                 │
+└───────────────────────────────────────────────┘
+```
+
+## 🛠️ Building from source
 
 ```bash
 # backend (Python 3.12+)

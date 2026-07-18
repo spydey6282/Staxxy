@@ -79,6 +79,12 @@ export interface ProviderStatus {
   chat_model: string
   ollama: { available: boolean; models: string[] }
   anthropic: { available: boolean }
+  gemini: { available: boolean }
+}
+
+export interface AudioDevices {
+  inputs: { index: number; name: string; default: boolean; hostapi: string }[]
+  selected: number | null
 }
 
 export type Settings = Record<string, string>
